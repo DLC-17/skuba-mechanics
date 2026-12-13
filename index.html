@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Skuba Mobile — East Bay Mobile Mechanic (@whos_skuba)</title>
+  <meta name="description" content="Independent mobile mechanic servicing Contra Costa and Alameda counties. On-site fuel injectors, battery replacements, and full oil changes." />
+
+  <!-- Google Fonts: IBM Plex Sans & IBM Plex Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet Map CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            asphalt: '#0F1013',
+            garage: '#16181D',
+            steel: '#1F2229',
+            steelHover: '#272B34',
+            ink: '#EDEFF4',
+            secondary: '#A3A8B4',
+            muted: '#737986',
+            crimson: {
+              DEFAULT: '#E11D48',
+              hover: '#BE123C',
+              text: '#F43F5E'
+            },
+            positive: '#4CC38A',
+            caution: '#E5A84B'
+          },
+          fontFamily: {
+            sans: ['"IBM Plex Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    body {
+      background-color: #0F1013;
+      color: #EDEFF4;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    }
+
+    .ui-transition {
+      transition-property: color, background-color, border-color, opacity, transform;
+      transition-duration: 150ms;
+      transition-timing-function: var(--ease-ui);
+    }
+
+    @keyframes heroFadeUp {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .hero-enter {
+      animation: heroFadeUp 380ms var(--ease-ui) both;
+    }
+
+    /* Subtle horizontal scrollbar for the field log strip */
+    .ig-scroll::-webkit-scrollbar {
+      height: 6px;
+    }
+    .ig-scroll::-webkit-scrollbar-track {
+      background: #16181D;
+      border-radius: 9999px;
+    }
+    .ig-scroll::-webkit-scrollbar-thumb {
+      background: #272B34;
+      border-radius: 9999px;
+    }
+    .ig-scroll::-webkit-scrollbar-thumb:hover {
+      background: #4B5262;
+    }
+
+    /* Dark map theme integration */
+    .leaflet-container {
+      background: #0F1013;
+      font-family: "IBM Plex Sans", system-ui, sans-serif;
+      cursor: default !important;
+    }
+    .leaflet-control-zoom a {
+      background-color: #16181D !important;
+      color: #EDEFF4 !important;
+      border-color: rgba(237, 239, 244, 0.08) !important;
+    }
+    .leaflet-control-zoom a:hover {
+      background-color: #1F2229 !important;
+    }
+    .leaflet-control-attribution {
+      background: rgba(15, 16, 19, 0.85) !important;
+      color: #737986 !important;
+      font-size: 10px !important;
+    }
+    .leaflet-control-attribution a {
+      color: #A3A8B4 !important;
+    }
+    .city-pin {
+      position: relative;
+      width: 0;
+      height: 0;
+      pointer-events: auto;
+    }
+    .city-pin-dot {
+      position: absolute;
+      left: -4px;
+      top: -4px;
+      width: 8px;
+      height: 8px;
+      border-radius: 9999px;
+      background: #EDEFF4;
+      border: 1.5px solid #0F1013;
+      transition: transform 150ms var(--ease-ui), background-color 150ms var(--ease-ui);
+    }
+    .city-pin-label {
+      position: absolute;
+      white-space: nowrap;
+      font-size: 11px;
+      font-weight: 500;
+      color: #EDEFF4;
+      background: rgba(15, 16, 19, 0.88);
+      border: 1px solid rgba(237, 239, 244, 0.1);
+      padding: 2px 6px;
+      border-radius: 4px;
+      line-height: 1.2;
+      transition: border-color 150ms var(--ease-ui), color 150ms var(--ease-ui);
+    }
+    .city-pin.pos-right .city-pin-label { left: 8px; top: -10px; }
+    .city-pin.pos-left .city-pin-label { right: 8px; top: -10px; }
+    .city-pin.pos-top .city-pin-label { left: 0; bottom: 8px; transform: translateX(-50%); }
+    .city-pin.pos-bottom .city-pin-label { left: 0; top: 8px; transform: translateX(-50%); }
+    .city-pin.is-active .city-pin-dot {
+      background: #E11D48;
+      transform: scale(1.3);
+    }
+    .city-pin.is-active .city-pin-label {
+      border-color: rgba(225, 29, 72, 0.75);
+      color: #FFFFFF;
+    }
+  </style>
+</head>
+<body class="bg-asphalt text-ink font-sans antialiased selection:bg-crimson selection:text-white">
+
+  <!-- Sticky Navigation -->
+  <header class="sticky top-0 z-40 bg-asphalt border-b border-white/[0.08]">
+    <div class="max-w-6xl mx-auto px-6 sm:px-8">
+      <div class="flex items-center justify-between h-16">
+        <!-- Flat Brand Logo -->
+        <a href="#" class="flex items-center gap-2 text-ink hover:text-white ui-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60 rounded-lg">
+          <svg class="w-4 h-4 text-secondary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+          </svg>
+          <span class="font-semibold text-[16px] leading-none tracking-[-0.01em]">Skuba Mobile</span>
+        </a>
+
+        <!-- Desktop Nav Links -->
+        <nav class="hidden md:flex items-center gap-6 text-[14px] text-secondary">
+          <a href="#services" class="hover:text-ink ui-transition rounded-md px-1 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">Services</a>
+          <a href="#coverage" class="hover:text-ink ui-transition rounded-md px-1 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">Service area</a>
+          <a href="#gallery" class="hover:text-ink ui-transition rounded-md px-1 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">Work log</a>
+          <a href="#reviews" class="hover:text-ink ui-transition rounded-md px-1 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">Reviews</a>
+          <a href="#faq" class="hover:text-ink ui-transition rounded-md px-1 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">FAQ</a>
+        </nav>
+
+        <!-- Single Primary Action -->
+        <div class="flex items-center gap-4">
+          <a href="https://www.instagram.com/whos_skuba/" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center h-9 px-4 rounded-lg bg-ink hover:bg-white text-asphalt text-[14px] font-medium ui-transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">
+            DM @whos_skuba
+          </a>
+          <!-- Mobile Menu Button -->
+          <button id="mobile-menu-btn" aria-label="Open navigation" aria-expanded="false" class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg bg-steel border border-white/[0.08] text-secondary hover:text-ink ui-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+              <path d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile Dropdown Menu -->
+    <div id="mobile-menu" class="hidden md:hidden bg-garage border-b border-white/[0.08] px-6 py-4 space-y-1">
+      <a href="#services" class="block px-3 py-2 rounded-lg text-[14px] text-secondary hover:text-ink hover:bg-steel ui-transition">Services</a>
+      <a href="#coverage" class="block px-3 py-2 rounded-lg text-[14px] text-secondary hover:text-ink hover:bg-steel ui-transition">Service area</a>
+      <a href="#gallery" class="block px-3 py-2 rounded-lg text-[14px] text-secondary hover:text-ink hover:bg-steel ui-transition">Work log</a>
+      <a href="#reviews" class="block px-3 py-2 rounded-lg text-[14px] text-secondary hover:text-ink hover:bg-steel ui-transition">Reviews</a>
+      <a href="#faq" class="block px-3 py-2 rounded-lg text-[14px] text-secondary hover:text-ink hover:bg-steel ui-transition">FAQ</a>
+      <div class="pt-3 border-t border-white/[0.08]">
+        <a href="https://www.instagram.com/whos_skuba/" target="_blank" rel="noopener noreferrer" class="w-full inline-flex items-center justify-center h-10 rounded-lg bg-ink text-asphalt text-[14px] font-medium">
+          DM @whos_skuba
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <section class="relative overflow-hidden bg-asphalt border-b border-white/[0.08]">
+    <!-- Dusk driveway scene image anchored right, masked smoothly into #0F1013 -->
+    <div class="hidden lg:block absolute inset-0 pointer-events-none select-none">
+      <img
+        src="assets/hero-bay.jpg"
+        alt="Sedan with open hood under an overhead work light beside a red rolling tool chest in an East Bay driveway at dusk"
+        fetchpriority="high"
+        width="1408"
+        height="768"
+        class="w-full h-full object-cover object-right opacity-90"
+      />
+      <!-- Calm left and bottom fade into #0F1013 so headline sits on quiet dark space -->
+      <div class="absolute inset-0 bg-gradient-to-r from-[#0F1013] via-[#0F1013]/85 via-45% to-transparent"></div>
+      <div class="absolute inset-0 bg-gradient-to-t from-[#0F1013] via-transparent via-30% to-[#0F1013]/40"></div>
+    </div>
+
+    <div class="max-w-6xl mx-auto px-6 sm:px-8 relative z-10 pt-12 pb-16 sm:pt-24 sm:pb-24">
+      <div class="max-w-xl hero-enter">
+        <!-- Signature Dispatch Indicator -->
+        <div class="inline-flex items-center gap-2 text-[13px] text-secondary mb-6">
+          <span class="w-2 h-2 rounded-full bg-crimson shrink-0" aria-hidden="true"></span>
+          <span>East Bay mobile mechanic</span>
+        </div>
+
+        <h1 class="text-[36px] sm:text-[52px] font-medium leading-[1.06] tracking-[-0.025em] text-ink">
+          On-site auto repair across the East Bay
+        </h1>
+
+        <p class="mt-4 text-[17px] sm:text-[18px] leading-[1.6] text-secondary max-w-lg">
+          Skuba Mobile comes to your driveway or workplace for fuel injectors, batteries, and full oil changes.
+        </p>
+
+        <!-- Two Actions Only -->
+        <div class="mt-8 flex flex-wrap items-center gap-3">
+          <a href="https://www.instagram.com/whos_skuba/" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-2 h-12 px-5 rounded-lg bg-ink hover:bg-white text-asphalt text-[15px] font-medium ui-transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
+              <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+              <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+            </svg>
+            <span>Message @whos_skuba</span>
+          </a>
+          <a href="#coverage" class="inline-flex items-center justify-center gap-2 h-12 px-5 rounded-lg bg-steel hover:bg-steelHover border border-white/[0.08] text-ink text-[15px] font-normal ui-transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">
+            <span>View service area</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Mobile Hero Visual (stacks below actions on small screens) -->
+      <div class="mt-8 lg:hidden rounded-xl overflow-hidden border border-white/[0.08] bg-garage">
+        <img
+          src="assets/hero-bay.jpg"
+          alt="Sedan with open hood under an overhead work light beside a red rolling tool chest in an East Bay driveway at dusk"
+          width="1408"
+          height="768"
+          class="w-full aspect-[16/9] object-cover object-right"
+        />
+      </div>
+
+      <!-- Rising Dispatch Status Strip (grounding the bottom edge of the hero) -->
+      <div class="mt-12 sm:mt-16 rounded-xl bg-garage/95 border border-white/[0.08] p-4 sm:px-6 sm:py-4 grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
+        <div class="flex items-center justify-between sm:block">
+          <span class="text-[12px] text-muted block">Dispatch status</span>
+          <span class="inline-flex items-center gap-2 text-[14px] font-medium text-ink mt-1">
+            <span class="w-2 h-2 rounded-full bg-positive shrink-0" aria-hidden="true"></span>
+            East Bay active
+          </span>
+        </div>
+        <div class="flex items-center justify-between sm:block sm:border-l sm:border-white/[0.08] sm:pl-6">
+          <span class="text-[12px] text-muted block">Primary zone travel fee</span>
+          <span class="text-[14px] text-ink mt-1 block">Waived</span>
+        </div>
+        <div class="flex items-center justify-between sm:block sm:border-l sm:border-white/[0.08] sm:pl-6">
+          <span class="text-[12px] text-muted block">Estimates</span>
+          <span class="text-[14px] text-ink mt-1 block">Upfront before work starts</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Core Services Section (3-Column Hairline Shop Menu) -->
+  <section id="services" class="py-16 sm:py-24 bg-asphalt border-b border-white/[0.08]">
+    <div class="max-w-6xl mx-auto px-6 sm:px-8">
+      <div class="max-w-xl mb-10">
+        <h2 class="text-[28px] sm:text-[32px] font-medium leading-[1.15] tracking-[-0.015em] text-ink">
+          Mobile auto repair
+        </h2>
+        <p class="mt-2 text-[15px] leading-[1.6] text-secondary">
+          Tools, jack stands, and spill-containment gear brought straight to where your car is parked.
+        </p>
+      </div>
+
+      <div class="rounded-2xl border border-white/[0.08] bg-white/[0.08] overflow-hidden grid md:grid-cols-3 gap-px">
+        <!-- Service 01 -->
+        <div class="bg-garage p-6 flex flex-col justify-between gap-6">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <span class="font-mono text-[12px] text-muted tabular-nums">01</span>
+              <svg class="w-4 h-4 text-muted" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4" />
+              </svg>
+            </div>
+            <h3 class="text-[18px] font-medium text-ink">Fuel injector service and replacement</h3>
+            <p class="mt-2 text-[14px] leading-[1.6] text-secondary">
+              Misfire troubleshooting for rough idle or fuel trim issues, O-ring and seal replacement, and OEM or upgraded injector installs on-site.
+            </p>
+          </div>
+        </div>
+
+        <!-- Service 02 -->
+        <div class="bg-garage p-6 flex flex-col justify-between gap-6">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <span class="font-mono text-[12px] text-muted tabular-nums">02</span>
+              <svg class="w-4 h-4 text-muted" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+              </svg>
+            </div>
+            <h3 class="text-[18px] font-medium text-ink">Battery testing and replacement</h3>
+            <p class="mt-2 text-[14px] leading-[1.6] text-secondary">
+              Cold-cranking amp load testing, alternator output checks, and mobile installation for standard, AGM, and trunk-mounted batteries.
+            </p>
+          </div>
+        </div>
+
+        <!-- Service 03 -->
+        <div class="bg-garage p-6 flex flex-col justify-between gap-6">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <span class="font-mono text-[12px] text-muted tabular-nums">03</span>
+              <svg class="w-4 h-4 text-muted" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+              </svg>
+            </div>
+            <h3 class="text-[18px] font-medium text-ink">Full oil change</h3>
+            <p class="mt-2 text-[14px] leading-[1.6] text-secondary">
+              OEM-spec oil, new filter, fresh drain crush washers, and responsible haul-away of used oil.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- East Bay Service Area (No-Travel-Fee Cities) -->
+  <section id="coverage" class="py-16 sm:py-24 bg-garage border-b border-white/[0.08]">
+    <div class="max-w-6xl mx-auto px-6 sm:px-8">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+        <div class="max-w-xl">
+          <h2 class="text-[28px] sm:text-[32px] font-medium leading-[1.15] tracking-[-0.015em] text-ink">
+            East Bay service area
+          </h2>
+          <p class="mt-2 text-[15px] leading-[1.6] text-secondary">
+            Cities with no travel fee for standard mobile repairs.
+          </p>
+        </div>
+        <span class="inline-flex items-center gap-2 font-mono text-[12px] text-positive">
+          <span class="w-2 h-2 rounded-full bg-positive shrink-0" aria-hidden="true"></span>
+          Travel fee waived
+        </span>
+      </div>
+
+      <div class="grid lg:grid-cols-12 gap-6 items-stretch">
+        <!-- Left: No-Travel-Fee Cities -->
+        <div class="lg:col-span-5 rounded-2xl bg-asphalt border border-white/[0.08] p-6 flex flex-col justify-between">
+          <div class="grid grid-cols-2 gap-3" id="coverage-city-list">
+            <button type="button" data-city="Pittsburg" class="city-chip h-11 px-4 rounded-lg bg-garage hover:bg-steel border border-white/[0.08] flex items-center gap-2 text-[14px] text-ink text-left ui-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">
+              <span class="font-mono text-[12px] text-muted tabular-nums">01</span>
+              <span>Pittsburg</span>
+            </button>
+            <button type="button" data-city="Concord" class="city-chip h-11 px-4 rounded-lg bg-garage hover:bg-steel border border-white/[0.08] flex items-center gap-2 text-[14px] text-ink text-left ui-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">
+              <span class="font-mono text-[12px] text-muted tabular-nums">02</span>
+              <span>Concord</span>
+            </button>
+            <button type="button" data-city="Walnut Creek" class="city-chip h-11 px-4 rounded-lg bg-garage hover:bg-steel border border-white/[0.08] flex items-center gap-2 text-[14px] text-ink text-left ui-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">
+              <span class="font-mono text-[12px] text-muted tabular-nums">03</span>
+              <span>Walnut Creek</span>
+            </button>
+            <button type="button" data-city="Antioch" class="city-chip h-11 px-4 rounded-lg bg-garage hover:bg-steel border border-white/[0.08] flex items-center gap-2 text-[14px] text-ink text-left ui-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">
+              <span class="font-mono text-[12px] text-muted tabular-nums">04</span>
+              <span>Antioch</span>
+            </button>
+            <button type="button" data-city="Pleasant Hill" class="city-chip h-11 px-4 rounded-lg bg-garage hover:bg-steel border border-white/[0.08] flex items-center gap-2 text-[14px] text-ink text-left ui-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">
+              <span class="font-mono text-[12px] text-muted tabular-nums">05</span>
+              <span>Pleasant Hill</span>
+            </button>
+            <button type="button" data-city="Martinez" class="city-chip h-11 px-4 rounded-lg bg-garage hover:bg-steel border border-white/[0.08] flex items-center gap-2 text-[14px] text-ink text-left ui-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">
+              <span class="font-mono text-[12px] text-muted tabular-nums">06</span>
+              <span>Martinez</span>
+            </button>
+            <button type="button" data-city="Clayton" class="city-chip h-11 px-4 rounded-lg bg-garage hover:bg-steel border border-white/[0.08] flex items-center gap-2 text-[14px] text-ink text-left ui-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">
+              <span class="font-mono text-[12px] text-muted tabular-nums">07</span>
+              <span>Clayton</span>
+            </button>
+            <button type="button" data-city="Bay Point" class="city-chip h-11 px-4 rounded-lg bg-garage hover:bg-steel border border-white/[0.08] flex items-center gap-2 text-[14px] text-ink text-left ui-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">
+              <span class="font-mono text-[12px] text-muted tabular-nums">08</span>
+              <span>Bay Point</span>
+            </button>
+            <button type="button" data-city="Oakley" class="city-chip h-11 px-4 rounded-lg bg-garage hover:bg-steel border border-white/[0.08] flex items-center gap-2 text-[14px] text-ink text-left ui-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">
+              <span class="font-mono text-[12px] text-muted tabular-nums">09</span>
+              <span>Oakley</span>
+            </button>
+            <button type="button" data-city="Brentwood" class="city-chip h-11 px-4 rounded-lg bg-garage hover:bg-steel border border-white/[0.08] flex items-center gap-2 text-[14px] text-ink text-left ui-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">
+              <span class="font-mono text-[12px] text-muted tabular-nums">10</span>
+              <span>Brentwood</span>
+            </button>
+          </div>
+          <p class="mt-6 text-[13px] text-muted">
+            Outside these cities? Message @whos_skuba on Instagram for scheduled East Bay availability.
+          </p>
+        </div>
+
+    </div>
+  </section>
+
+  <!-- Field Work Log / @whos_skuba Horizontal Strip -->
+  <section id="gallery" class="py-16 sm:py-24 bg-asphalt border-b border-white/[0.08]">
+    <div class="max-w-6xl mx-auto px-6 sm:px-8">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+        <div class="max-w-xl">
+          <h2 class="text-[28px] sm:text-[32px] font-medium leading-[1.15] tracking-[-0.015em] text-ink">
+            Recent field work on @whos_skuba
+          </h2>
+          <p class="mt-2 text-[15px] leading-[1.6] text-secondary">
+            Recent mobile jobs and shop sessions documented on Instagram.
+          </p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" onclick="scrollInstagramFeed(-272)" aria-label="Scroll work log left" class="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-steel hover:bg-steelHover border border-white/[0.08] text-secondary hover:text-ink ui-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
+          <button type="button" onclick="scrollInstagramFeed(272)" aria-label="Scroll work log right" class="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-steel hover:bg-steelHover border border-white/[0.08] text-secondary hover:text-ink ui-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+              <path d="M9 18l6-6-6-6" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Single-Row Horizontal Scroll Container -->
+      <div id="ig-feed-track" class="ig-scroll flex flex-nowrap overflow-x-auto gap-4 pb-4 snap-x snap-mandatory">
+        <!-- Entry 1 -->
+        <a href="https://www.instagram.com/whos_skuba/" target="_blank" rel="noopener noreferrer" class="snap-start shrink-0 w-64 rounded-xl bg-garage border border-white/[0.08] hover:border-white/20 p-5 ui-transition flex flex-col justify-between gap-4">
+          <div>
+            <div class="flex items-center justify-between text-[12px] text-muted mb-3">
+              <span class="font-mono tabular-nums">JOB-01</span>
+              <span>Fuel system</span>
+            </div>
+            <h3 class="text-[16px] font-medium text-ink leading-[1.35]">Fuel injector and rail service</h3>
+            <p class="mt-2 text-[13px] leading-[1.55] text-secondary">Injector swap, rail seal check, and fuel-trim verification on-site.</p>
+          </div>
+          <span class="text-[13px] text-secondary">View on @whos_skuba</span>
+        </a>
+
+        <!-- Entry 2 -->
+        <a href="https://www.instagram.com/whos_skuba/" target="_blank" rel="noopener noreferrer" class="snap-start shrink-0 w-64 rounded-xl bg-garage border border-white/[0.08] hover:border-white/20 p-5 ui-transition flex flex-col justify-between gap-4">
+          <div>
+            <div class="flex items-center justify-between text-[12px] text-muted mb-3">
+              <span class="font-mono tabular-nums">JOB-02</span>
+              <span>Engine bay</span>
+            </div>
+            <h3 class="text-[16px] font-medium text-ink leading-[1.35]">Under-hood tune-up and check</h3>
+            <p class="mt-2 text-[13px] leading-[1.55] text-secondary">Ignition, intake, and fluid checks completed cleanly in the driveway.</p>
+          </div>
+          <span class="text-[13px] text-secondary">View on @whos_skuba</span>
+        </a>
+
+        <!-- Entry 3 -->
+        <a href="https://www.instagram.com/whos_skuba/" target="_blank" rel="noopener noreferrer" class="snap-start shrink-0 w-64 rounded-xl bg-garage border border-white/[0.08] hover:border-white/20 p-5 ui-transition flex flex-col justify-between gap-4">
+          <div>
+            <div class="flex items-center justify-between text-[12px] text-muted mb-3">
+              <span class="font-mono tabular-nums">JOB-03</span>
+              <span>Electrical</span>
+            </div>
+            <h3 class="text-[16px] font-medium text-ink leading-[1.35]">Battery and charging test</h3>
+            <p class="mt-2 text-[13px] leading-[1.55] text-secondary">Trunk-mounted and under-hood AGM battery swaps with alternator load tests.</p>
+          </div>
+          <span class="text-[13px] text-secondary">View on @whos_skuba</span>
+        </a>
+
+        <!-- Entry 4 -->
+        <a href="https://www.instagram.com/whos_skuba/" target="_blank" rel="noopener noreferrer" class="snap-start shrink-0 w-64 rounded-xl bg-garage border border-white/[0.08] hover:border-white/20 p-5 ui-transition flex flex-col justify-between gap-4">
+          <div>
+            <div class="flex items-center justify-between text-[12px] text-muted mb-3">
+              <span class="font-mono tabular-nums">JOB-04</span>
+              <span>Maintenance</span>
+            </div>
+            <h3 class="text-[16px] font-medium text-ink leading-[1.35]">Driveway full oil change</h3>
+            <p class="mt-2 text-[13px] leading-[1.55] text-secondary">OEM-grade full oil change, filter swap, and clean used-oil haul-away.</p>
+          </div>
+          <span class="text-[13px] text-secondary">View on @whos_skuba</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Client Reviews Section -->
+  <section id="reviews" class="py-16 sm:py-24 bg-garage border-b border-white/[0.08]">
+    <div class="max-w-6xl mx-auto px-6 sm:px-8">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+        <div class="max-w-xl">
+          <h2 class="text-[28px] sm:text-[32px] font-medium leading-[1.15] tracking-[-0.015em] text-ink">
+            Client reviews
+          </h2>
+          <p class="mt-2 text-[15px] leading-[1.6] text-secondary">
+            Feedback from East Bay drivers serviced in their driveways and workplaces.
+          </p>
+        </div>
+        <span class="font-mono text-[12px] text-muted">Placeholder copy · To be replaced</span>
+      </div>
+
+      <div class="rounded-2xl border border-white/[0.08] bg-white/[0.08] overflow-hidden grid md:grid-cols-3 gap-px">
+        <!-- Review 01 -->
+        <div class="bg-asphalt p-6 flex flex-col justify-between gap-6">
+          <div>
+            <div class="flex items-center justify-between text-[12px] text-muted mb-4">
+              <span class="font-mono tabular-nums">01</span>
+              <span>To be changed</span>
+            </div>
+            <p class="text-[14px] leading-[1.6] text-secondary">
+              "Skuba showed up right on time in Concord, swapped out my faulty fuel injectors in my driveway, and had my car idling smooth again without any shop hassle."
+            </p>
+          </div>
+          <div class="pt-4 border-t border-white/[0.08]">
+            <p class="text-[14px] font-medium text-ink">[Client name placeholder]</p>
+            <p class="text-[12px] text-muted mt-1">[Vehicle year / make / model]</p>
+          </div>
+        </div>
+
+        <!-- Review 02 -->
+        <div class="bg-asphalt p-6 flex flex-col justify-between gap-6">
+          <div>
+            <div class="flex items-center justify-between text-[12px] text-muted mb-4">
+              <span class="font-mono tabular-nums">02</span>
+              <span>To be changed</span>
+            </div>
+            <p class="text-[14px] leading-[1.6] text-secondary">
+              "Super clean full oil change and battery replacement right at my house. Zero oil stains left behind and clear communication from start to finish."
+            </p>
+          </div>
+          <div class="pt-4 border-t border-white/[0.08]">
+            <p class="text-[14px] font-medium text-ink">[Client name placeholder]</p>
+            <p class="text-[12px] text-muted mt-1">[Vehicle year / make / model]</p>
+          </div>
+        </div>
+
+        <!-- Review 03 -->
+        <div class="bg-asphalt p-6 flex flex-col justify-between gap-6">
+          <div>
+            <div class="flex items-center justify-between text-[12px] text-muted mb-4">
+              <span class="font-mono tabular-nums">03</span>
+              <span>To be changed</span>
+            </div>
+            <p class="text-[14px] leading-[1.6] text-secondary">
+              "Saved me from towing my car to a repair shop. Tested the charging system, installed a new battery, and checked everything over right in my driveway."
+            </p>
+          </div>
+          <div class="pt-4 border-t border-white/[0.08]">
+            <p class="text-[14px] font-medium text-ink">[Client name placeholder]</p>
+            <p class="text-[12px] text-muted mt-1">[Vehicle year / make / model]</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ Accordion Section -->
+  <section id="faq" class="py-16 sm:py-24 bg-asphalt">
+    <div class="max-w-3xl mx-auto px-6 sm:px-8">
+      <div class="mb-8">
+        <h2 class="text-[28px] sm:text-[32px] font-medium leading-[1.15] tracking-[-0.015em] text-ink">
+          Frequently asked questions
+        </h2>
+      </div>
+
+      <div class="divide-y divide-white/[0.08] border-y border-white/[0.08]" id="faq-container">
+        <!-- FAQ 1 -->
+        <div>
+          <button type="button" class="faq-toggle w-full py-4 text-left flex items-center justify-between gap-4 text-[15px] font-medium text-ink hover:text-white ui-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">
+            <span>What kind of space do you need at my house or workplace?</span>
+            <span class="faq-icon font-mono text-[16px] text-secondary shrink-0">+</span>
+          </button>
+          <div class="faq-content hidden pb-4 text-[14px] leading-[1.6] text-secondary">
+            A relatively flat driveway, garage bay, or off-street parking space with room to open the doors and set jack stands safely. For safety, under-vehicle repairs are not performed on busy streets or steep inclines.
+          </div>
+        </div>
+
+        <!-- FAQ 2 -->
+        <div>
+          <button type="button" class="faq-toggle w-full py-4 text-left flex items-center justify-between gap-4 text-[15px] font-medium text-ink hover:text-white ui-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">
+            <span>Can I supply my own parts, or do you pick them up?</span>
+            <span class="faq-icon font-mono text-[16px] text-secondary shrink-0">+</span>
+          </button>
+          <div class="faq-content hidden pb-4 text-[14px] leading-[1.6] text-secondary">
+            Both options work. If you already bought OEM fuel injectors, batteries, or oil and filters, we can install customer-supplied parts, or we can source OEM and OEM-equivalent parts locally and bring them to the appointment.
+          </div>
+        </div>
+
+        <!-- FAQ 3 -->
+        <div>
+          <button type="button" class="faq-toggle w-full py-4 text-left flex items-center justify-between gap-4 text-[15px] font-medium text-ink hover:text-white ui-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">
+            <span>What types of vehicles do you service?</span>
+            <span class="faq-icon font-mono text-[16px] text-secondary shrink-0">+</span>
+          </button>
+          <div class="faq-content hidden pb-4 text-[14px] leading-[1.6] text-secondary">
+            We service domestic, Japanese, and European daily drivers, sedans, trucks, and SUVs for fuel injectors, batteries, full oil changes, brakes, starters, and alternators.
+          </div>
+        </div>
+
+        <!-- FAQ 4 -->
+        <div>
+          <button type="button" class="faq-toggle w-full py-4 text-left flex items-center justify-between gap-4 text-[15px] font-medium text-ink hover:text-white ui-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/60">
+            <span>How do pricing and estimates work?</span>
+            <span class="faq-icon font-mono text-[16px] text-secondary shrink-0">+</span>
+          </button>
+          <div class="faq-content hidden pb-4 text-[14px] leading-[1.6] text-secondary">
+            You receive an upfront estimate based on your year, make, model, and requested job before any work begins, with no surprise shop fees.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="bg-garage border-t border-white/[0.08] py-12">
+    <div class="max-w-6xl mx-auto px-6 sm:px-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+      <div>
+        <span class="text-[15px] font-semibold text-ink">Skuba Mobile</span>
+        <p class="text-[13px] text-muted mt-1">
+          Independent mobile mechanic serving Pittsburg, Concord, Walnut Creek, Antioch, Oakland, Berkeley, and the East Bay
+        </p>
+      </div>
+      <div class="flex items-center gap-6 text-[13px]">
+        <a href="https://www.instagram.com/whos_skuba/" target="_blank" rel="noopener noreferrer" class="text-ink hover:text-white font-medium ui-transition">
+          Instagram (@whos_skuba)
+        </a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Leaflet Map JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <!-- Interactive JavaScript -->
+  <script>
+    // Mobile Menu Toggle
+    const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+    const mobileMenu = document.getElementById('mobile-menu');
+    mobileMenuBtn.addEventListener('click', () => {
+      const isHidden = mobileMenu.classList.toggle('hidden');
+      mobileMenuBtn.setAttribute('aria-expanded', String(!isHidden));
+    });
+
+    // East Bay Coverage Radius Map
+    (function initCoverageMap() {
+      const mapEl = document.getElementById('coverage-map');
+      if (!mapEl) return;
+
+      if (typeof L === 'undefined') {
+        mapEl.innerHTML = '<div class="h-full min-h-[360px] flex items-center justify-center p-6 text-[13px] text-muted">Map tiles unavailable offline</div>';
+        return;
+      }
+
+      const coveredCities = [
+        { name: 'Pittsburg', coords: [38.0280, -121.8847], offset: 'top' },
+        { name: 'Concord', coords: [37.9780, -122.0311], offset: 'right' },
+        { name: 'Walnut Creek', coords: [37.9101, -122.0652], offset: 'bottom' },
+        { name: 'Antioch', coords: [38.0049, -121.8058], offset: 'right' },
+        { name: 'Pleasant Hill', coords: [37.9480, -122.0608], offset: 'left' },
+        { name: 'Martinez', coords: [38.0194, -122.1341], offset: 'left' },
+        { name: 'Clayton', coords: [37.9410, -121.9358], offset: 'bottom' },
+        { name: 'Bay Point', coords: [38.0294, -121.9616], offset: 'left' },
+        { name: 'Oakley', coords: [37.9974, -121.7125], offset: 'right' },
+        { name: 'Brentwood', coords: [37.9318, -121.6958], offset: 'bottom' }
+      ];
+
+      const map = L.map('coverage-map', {
+        center: [37.972, -121.915],
+        zoom: 10,
+        zoomControl: false,
+        dragging: false,
+        touchZoom: false,
+        doubleClickZoom: false,
+        scrollWheelZoom: false,
+        boxZoom: false,
+        keyboard: false
+      });
+
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+        subdomains: 'abcd',
+        maxZoom: 19
+      }).addTo(map);
+
+      const radiusCircle = L.circle([37.972, -121.915], {
+        radius: 22500,
+        color: '#E11D48',
+        weight: 1.5,
+        opacity: 0.85,
+        fillColor: '#E11D48',
+        fillOpacity: 0.08
+      }).addTo(map);
+
+      map.fitBounds(radiusCircle.getBounds(), { padding: [24, 24] });
+
+      const markersByCity = {};
+
+      function setActiveCity(cityName) {
+        Object.entries(markersByCity).forEach(([name, entry]) => {
+          const el = entry.marker.getElement();
+          const pin = el && el.querySelector('.city-pin');
+          if (pin) {
+            pin.classList.toggle('is-active', name === cityName);
+          }
+        });
+        document.querySelectorAll('.city-chip').forEach(chip => {
+          const active = chip.dataset.city === cityName;
+          chip.classList.toggle('border-crimson', active);
+          chip.classList.toggle('border-white/[0.08]', !active);
+        });
+      }
+
+      coveredCities.forEach(city => {
+        const icon = L.divIcon({
+          className: '',
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+          html: `<div class="city-pin pos-${city.offset}"><span class="city-pin-dot"></span><span class="city-pin-label">${city.name}</span></div>`
+        });
+
+        const marker = L.marker(city.coords, { icon }).addTo(map);
+        marker.on('mouseover', () => setActiveCity(city.name));
+        marker.on('click', () => setActiveCity(city.name));
+        markersByCity[city.name] = { marker, coords: city.coords };
+      });
+
+      document.querySelectorAll('.city-chip').forEach(chip => {
+        const cityName = chip.dataset.city;
+        chip.addEventListener('mouseenter', () => setActiveCity(cityName));
+        chip.addEventListener('click', () => {
+          setActiveCity(cityName);
+        });
+      });
+    })();
+
+    function scrollInstagramFeed(offset) {
+      const track = document.getElementById('ig-feed-track');
+      if (track) {
+        track.scrollBy({ left: offset, behavior: 'smooth' });
+      }
+    }
+
+    // FAQ Accordion Logic
+    document.querySelectorAll('.faq-toggle').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const content = btn.nextElementSibling;
+        const icon = btn.querySelector('.faq-icon');
+        const isOpen = !content.classList.contains('hidden');
+        content.classList.toggle('hidden');
+        icon.textContent = isOpen ? '+' : '−';
+      });
+    });
+  </script>
+</body>
+</html>
